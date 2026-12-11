@@ -1,0 +1,63 @@
+name: Build WDA Matrix
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: WDA-Runner-Unsigned-iOS12-14
+            ref: v8.10.0
+            target: "12.0"
+            bid: com.lutiancheng2.WDARunner12
+          - name: WDA-Runner-Unsigned-iOS15-16
+            ref: v8.10.0
+            target: "15.0"
+            bid: com.lutiancheng2.WDARunner15
+          - name: WDA-Runner-Unsigned-iOS17-18
+            ref: v8.10.0
+            target: "17.0"
+            bid: com.lutiancheng2.WDARunner17
+          - name: WDA-Runner-Legacy-iOS12-13
+            ref: v3.9.2
+            target: "12.0"
+            bid: com.lutiancheng2.WDARunnerLegacy
+    runs-on: macos-15
+    steps:
+      - name: Select Xcode 16.0
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_16.0*.app 2>/dev/null | head -n 1)
+          sudo xcode-select -s "${XCODE_APP:-/Applications/Xcode.app}/Contents/Developer"
+          xcodebuild -version
+
+      - name: Clone WebDriverAgent ${{ matrix.ref }}
+        run: git clone --depth 1 --branch "${{ matrix.ref }}" https://github.com/appium/WebDriverAgent.git wda
+
+      - name: Build ${{ matrix.name }}
+        working-directory: wda
+        run: |
+          xcodebuild build-for-testing \
+            -project WebDriverAgent.xcodeproj \
+            -scheme WebDriverAgentRunner \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=${{ matrix.target }} \
+            PRODUCT_BUNDLE_IDENTIFIER=${{ matrix.bid }}
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app dist/Payload/
+          (cd dist && zip -qr "../${{ matrix.name }}.ipa" Payload)
+          shasum -a 256 "${{ matrix.name }}.ipa"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" dist/Payload/WebDriverAgentRunner-Runner.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" dist/Payload/WebDriverAgentRunner-Runner.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :DTXcode" dist/Payload/WebDriverAgentRunner-Runner.app/Info.plist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: wda/${{ matrix.name }}.ipa
