@@ -1,0 +1,44 @@
+name: Build WDA iOS 13-14
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Select lowest Xcode (14.x / 15.x)
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE_APP=$(ls -d /Applications/Xcode_14*.app /Applications/Xcode_15*.app /Applications/Xcode*.app 2>/dev/null | head -n 1)
+          echo "SELECTED_XCODE=$XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Clone Appium WebDriverAgent v8.10.0
+        run: |
+          git clone --depth 1 --branch v8.10.0 https://github.com/appium/WebDriverAgent.git wda
+
+      - name: Build unsigned WebDriverAgentRunner-iOS13-14.ipa
+        working-directory: wda
+        run: |
+          xcodebuild build-for-testing \
+            -project WebDriverAgent.xcodeproj \
+            -scheme WebDriverAgentRunner \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            PRODUCT_BUNDLE_IDENTIFIER=com.lutiancheng2.WDARunner
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app dist/Payload/
+          cd dist
+          zip -qr ../WebDriverAgentRunner-iOS13-14.ipa Payload
+          ls -lh ../WebDriverAgentRunner-iOS13-14.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WebDriverAgentRunner-iOS13-14
+          path: wda/WebDriverAgentRunner-iOS13-14.ipa
