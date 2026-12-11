@@ -36,6 +36,13 @@ jobs:
       - name: Clone WebDriverAgent ${{ matrix.ref }}
         run: git clone --depth 1 --branch "${{ matrix.ref }}" https://github.com/appium/WebDriverAgent.git wda
 
+      - name: Force deployment target to ${{ matrix.target }}
+        run: |
+          grep -rl 'IPHONEOS_DEPLOYMENT_TARGET' wda | while read -r f; do
+            sed -i '' -E "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+/IPHONEOS_DEPLOYMENT_TARGET = ${{ matrix.target }}/g" "$f"
+          done
+          grep -rh 'IPHONEOS_DEPLOYMENT_TARGET' wda | sort -u | head -5
+
       - name: Build ${{ matrix.name }}
         working-directory: wda
         run: |
@@ -48,7 +55,8 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             IPHONEOS_DEPLOYMENT_TARGET=${{ matrix.target }} \
-            PRODUCT_BUNDLE_IDENTIFIER=${{ matrix.bid }}
+            PRODUCT_BUNDLE_IDENTIFIER=${{ matrix.bid }} \
+            OTHER_CFLAGS='-Wno-error'
           mkdir -p dist/Payload
           cp -R build/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app dist/Payload/
           (cd dist && zip -qr "../${{ matrix.name }}.ipa" Payload)
